@@ -280,6 +280,21 @@ function drawRanges(ctx, state, t) {
     ctx.strokeStyle = `rgba(255,255,255,${0.65 + Math.sin(t / 180) * 0.3})`;
     ctx.lineWidth = 3;
     ctx.strokeRect(bx + x * tile + 1.5, by + y * tile + 1.5, tile - 3, tile - 3);
+    if (state.cursorKeyboard) {
+      // Gold corner brackets mark the arrow-key cursor (Enter clicks it),
+      // so it reads differently from plain mouse hover.
+      const px = bx + x * tile; const py = by + y * tile; const L = 18;
+      ctx.strokeStyle = '#ffd94d';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      for (const [cx, cy, sx, sy] of [[px, py, 1, 1], [px + tile, py, -1, 1], [px, py + tile, 1, -1], [px + tile, py + tile, -1, -1]]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx * L, cy + sy * 2);
+        ctx.lineTo(cx + sx * 2, cy + sy * 2);
+        ctx.lineTo(cx + sx * 2, cy + sy * L);
+        ctx.stroke();
+      }
+    }
   }
   if (state.selected && !state.selected.dead) {
     const { cx, cy } = tileCenter(state.selected.x, state.selected.y);
@@ -301,7 +316,7 @@ function drawTopBar(ctx, state) {
   ctx.fillStyle = state.phase === 'hero' ? '#2f7d32' : '#a33b3b';
   rr(ctx, 1088, 14, 168, 34, 17); ctx.fill();
   text(ctx, phaseLabel, 1172, 32, 17, '#ffffff', 'center');
-  text(ctx, 'Space = end turn · A = ability · M = mute', 1256, 66, 13, '#9fc3d8', 'right', 'normal');
+  text(ctx, 'Arrows+Enter = cursor · Space = end · A · M', 1256, 66, 13, '#9fc3d8', 'right', 'normal');
   // turn-order strip: fastest first, heroes gold, foes red
   text(ctx, 'TURN ORDER', 468, 20, 12, '#9fc3d8', 'center');
   const order = turnOrder(state.units).slice(0, 13);

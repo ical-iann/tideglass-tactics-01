@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const state = {
   screen: 'campaign', mission: 0, unlocked: 0, cleared: [],
   map: MISSIONS[0].map, units: [], turn: 1, phase: 'hero',
-  selected: null, inspect: null, hover: null,
+  selected: null, inspect: null, hover: null, cursorKeyboard: false,
   moveTiles: null, moveRange: null, attackTiles: null, abilityTiles: null,
   abilityMode: false, forecast: null, forecastTarget: null,
   log: [], floaters: [], particles: [], buttons: [],
@@ -50,6 +50,7 @@ export function startMission(index) {
   state.phase = 'hero';
   state.screen = 'battle';
   state.selected = null; state.inspect = null;
+  state.hover = null; state.cursorKeyboard = false;
   state.moveTiles = null; state.attackTiles = null; state.abilityTiles = null;
   state.forecast = null; state.forecastTarget = null; state.abilityMode = false;
   state.stats = { kills: 0, dealt: 0, taken: 0 };
@@ -413,10 +414,10 @@ function canvasPos(evt) {
   };
 }
 
-canvas.addEventListener('mousemove', (evt) => {
-  const p = canvasPos(evt);
-  state.hover = state.screen === 'battle' ? pixelToTile(p.x, p.y) : null;
-  // live damage forecast while hovering a foe in range
+// Shared by mouse hover and the arrow-key cursor so both get the same
+// terrain card, inspect panel and live damage forecast.
+function updateHover(tile) {
+  state.hover = state.screen === 'battle' ? tile : null;
   state.forecast = null; state.forecastTarget = null;
   if (state.hover && state.selected && state.selected.side === 'hero' && !state.selected.acted) {
     const foe = unitAt(state.units, state.hover.x, state.hover.y);
@@ -426,6 +427,12 @@ canvas.addEventListener('mousemove', (evt) => {
       state.inspect = foe;
     }
   }
+}
+
+canvas.addEventListener('mousemove', (evt) => {
+  const p = canvasPos(evt);
+  state.cursorKeyboard = false;
+  updateHover(pixelToTile(p.x, p.y));
 });
 canvas.addEventListener('click', (evt) => {
   const p = canvasPos(evt);
@@ -438,8 +445,26 @@ canvas.addEventListener('click', (evt) => {
   const tile = pixelToTile(p.x, p.y);
   if (tile) onTileClick(tile);
 });
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 window.addEventListener('keydown', (evt) => {
-  if (evt.code === 'Space') { evt.preventDefault(); endTurn(); }
+  if (ARROWS[evt.key] && state.screen === 'battle') {
+    // Arrow keys move the tile cursor (clamped to the board); the first
+    // press lands on the selected hero, else the first living hero.
+    evt.preventDefault();
+    const [dx, dy] = ARROWS[evt.key];
+    const anchor = state.hover || state.selected || living('hero')[0] || { x: 0, y: 0 };
+    state.cursorKeyboard = true;
+    updateHover({
+      x: Math.max(0, Math.min(COLS - 1, anchor.x + dx)),
+      y: Math.max(0, Math.min(ROWS - 1, anchor.y + dy)),
+    });
+    sfx.select();
+  } else if (evt.key === 'Enter' && state.screen === 'battle' && state.hover) {
+    // Enter clicks the cursor tile: select / move / attack / ability target.
+    // (Space stays End Turn.)
+    evt.preventDefault();
+    onTileClick(state.hover);
+  } else if (evt.code === 'Space') { evt.preventDefault(); endTurn(); }
   else if (evt.key === 'a' || evt.key === 'A') onButton('ability');
   else if (evt.key === 'm' || evt.key === 'M') { log(toggleMute() ? 'Sound off.' : 'Sound on.'); }
   else if (evt.key === 'Escape') { clearSelection(); refreshButtons(); }
@@ -448,7 +473,10 @@ window.addEventListener('keydown', (evt) => {
     const ready = living('hero').filter((u) => !u.acted);
     if (ready.length) {
       const idx = ready.indexOf(state.selected);
-      select(ready[(idx + 1) % ready.length]);
+      const next = ready[(idx + 1) % ready.length];
+      select(next);
+      state.cursorKeyboard = true;
+      updateHover({ x: next.x, y: next.y });
     }
   }
 });
